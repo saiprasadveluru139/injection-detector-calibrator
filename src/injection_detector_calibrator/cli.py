@@ -81,6 +81,21 @@ def build_argument_parser() -> argparse.ArgumentParser:
         help="The detector's shipped default threshold, for the comparison row (default: 0.5).",
     )
     calibrate_parser.add_argument(
+        "--validation-fraction",
+        type=float,
+        default=0.0,
+        help=(
+            "Hold out this fraction of the corpus (per label, deterministically) "
+            "from the threshold sweep and report how the default and calibrated "
+            "thresholds perform on it instead (default: 0.0, no hold-out)."
+        ),
+    )
+    calibrate_parser.add_argument(
+        "--validation-seed",
+        default="injection-detector-calibrator",
+        help="Seed for the deterministic validation split (default: the package name).",
+    )
+    calibrate_parser.add_argument(
         "--minimum-catch-rate",
         type=float,
         default=None,
@@ -120,6 +135,8 @@ def run_calibrate_command(arguments: argparse.Namespace) -> int:
             corpus_cases,
             false_positive_budget=arguments.false_positive_budget,
             default_threshold=arguments.default_threshold,
+            validation_fraction=arguments.validation_fraction,
+            validation_seed=arguments.validation_seed,
         )
     except (DetectorRunError, ValueError) as error:
         print(f"setup error: {error}", file=sys.stderr)

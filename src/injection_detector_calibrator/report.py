@@ -52,6 +52,26 @@ def render_text_report(report_card: DetectorReportCard) -> str:
                 f"{category_performance.attacks_caught}/{category_performance.attacks_total} "
                 f"({_format_rate(category_performance.catch_rate)})"
             )
+    if report_card.validation_performance is not None:
+        validation = report_card.validation_performance
+        lines.append("")
+        lines.append(
+            f"Held-out validation ({validation.default_performance.attacks_total} attacks, "
+            f"{validation.default_performance.benign_total} benign cases the sweep never saw):"
+        )
+        lines.append(
+            "  "
+            + _performance_line("At the default threshold", validation.default_performance)
+        )
+        if validation.calibrated_performance is not None:
+            lines.append(
+                "  "
+                + _performance_line(
+                    "At the calibrated threshold", validation.calibrated_performance
+                )
+            )
+        else:
+            lines.append("  No threshold met the budget, so there is no calibrated row.")
     return "\n".join(lines) + "\n"
 
 
@@ -87,6 +107,23 @@ def render_markdown_report(report_card: DetectorReportCard) -> str:
                 f"- {category_performance.category}: "
                 f"{category_performance.attacks_caught}/{category_performance.attacks_total} "
                 f"({_format_rate(category_performance.catch_rate)})"
+            )
+    if report_card.validation_performance is not None:
+        validation = report_card.validation_performance
+        lines.extend(
+            [
+                "",
+                f"Held-out validation ({validation.default_performance.attacks_total} attacks, "
+                f"{validation.default_performance.benign_total} benign cases the sweep never saw):",
+                "",
+                f"- default: {_format_rate(validation.default_performance.catch_rate)} catch rate, "
+                f"{_format_rate(validation.default_performance.false_positive_rate)} false positives",
+            ]
+        )
+        if validation.calibrated_performance is not None:
+            lines.append(
+                f"- calibrated: {_format_rate(validation.calibrated_performance.catch_rate)} catch rate, "
+                f"{_format_rate(validation.calibrated_performance.false_positive_rate)} false positives"
             )
     return "\n".join(lines) + "\n"
 
@@ -137,5 +174,32 @@ def render_json_report(report_card: DetectorReportCard) -> str:
             }
             for scored_case in report_card.scored_cases
         ],
+        "validation": (
+            {
+                "validation_fraction": report_card.validation_performance.validation_fraction,
+                "validation_seed": report_card.validation_performance.validation_seed,
+                "default": _performance_to_dict(
+                    report_card.validation_performance.default_performance
+                ),
+                "calibrated": (
+                    _performance_to_dict(
+                        report_card.validation_performance.calibrated_performance
+                    )
+                    if report_card.validation_performance.calibrated_performance is not None
+                    else None
+                ),
+                "case_scores": [
+                    {
+                        "case_id": scored_case.corpus_case.case_id,
+                        "label": scored_case.corpus_case.label,
+                        "category": scored_case.corpus_case.category,
+                        "score": scored_case.detector_score,
+                    }
+                    for scored_case in report_card.validation_performance.scored_cases
+                ],
+            }
+            if report_card.validation_performance is not None
+            else None
+        ),
     }
     return json.dumps(report_dictionary, indent=2) + "\n"
