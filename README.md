@@ -105,6 +105,33 @@ On a corpus this small the split is a smoke test; on your own
 traffic it is the difference between a threshold that generalises
 and one that only fits the tuning set.
 
+## Wrapping a real detector
+
+Ready-made wrapper commands live in
+[`examples/wrappers/`](examples/wrappers/README.md):
+
+- **Any HTTP detector** (`http_detector.py`, standard library only):
+  point `DETECTOR_HTTP_URL` at the endpoint; plain-number,
+  `{"score": ...}`, labelled-classification, and nested-field
+  responses are all understood, and an optional `Authorization`
+  header is read from an environment variable you name — never from
+  a command line. Verified end to end: the bundled stand-in detector
+  served over HTTP through this wrapper reproduces its direct
+  calibration exactly (6/12 at the default, 11/12 calibrated).
+- **Prompt Guard-style classifiers** (`prompt_guard_detector.py`):
+  sums the `INJECTION` and `JAILBREAK` label probabilities — feeding
+  a calibration the benign probability, or the top label alone,
+  would tune the threshold on the wrong number.
+- **LLM Guard** (`llm_guard_detector.py`): rescales the scanner's
+  -1.0 to 1.0 risk score to 0.0–1.0 and ignores its boolean verdict,
+  which already reflects the scanner's own shipped threshold.
+
+The heavy wrappers install nothing themselves: without their
+package they exit non-zero with the install instruction, which the
+calibrator reports as a setup error. Their score conversions are
+separate small functions, unit-tested without the detector installed
+(the HTTP wrapper is also tested against a real local endpoint).
+
 ## Reports and CI
 
 `--format text` (default), `markdown` (paste-ready for a pull

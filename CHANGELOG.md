@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses semantic versioning.
 
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- Detector wrapper examples in `examples/wrappers/`, each adapting
+  a real detector shape to the calibrator's command contract (read a
+  text on standard input, print a 0.0–1.0 score), with a guide in
+  `examples/wrappers/README.md`:
+  - `http_detector.py` — any HTTP detector endpoint, standard
+    library only. Configuration is environment-only (endpoint URL,
+    request text field, dotted response score-field path, and the
+    *name* of an environment variable holding an optional
+    Authorization header, so a secret never appears in a command
+    line). Plain-number, `{"score": ...}`, labelled-classification
+    (a benign label's confidence is inverted), and nested-field
+    responses are understood; non-2xx, unreachable, and unusable
+    responses are setup errors.
+  - `prompt_guard_detector.py` — Prompt Guard-style Hugging Face
+    classifiers: the injection score is the summed `INJECTION` +
+    `JAILBREAK` probability, with a top-label-only fallback and a
+    refusal to interpret generic `LABEL_0`/`LABEL_1` outputs.
+  - `llm_guard_detector.py` — LLM Guard's `PromptInjection`
+    scanner: its -1.0 to 1.0 risk score is rescaled linearly to
+    0.0–1.0 (ranking preserved exactly) and its boolean verdict,
+    which already reflects the scanner's own threshold, is ignored.
+  - The heavy wrappers load their packages lazily: without
+    `transformers` or `llm-guard` they exit non-zero with the
+    install instruction, which the calibrator reports as a setup
+    error. Their score conversions are standalone functions,
+    unit-tested without either package installed; the HTTP wrapper
+    is additionally tested against a real local endpoint and was
+    verified end to end through the calibrator (the bundled stand-in
+    detector served over HTTP reproduces its direct calibration:
+    6/12 attacks at the default threshold, 11/12 calibrated).
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

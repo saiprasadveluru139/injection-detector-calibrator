@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "injection-detector-calibrator"
-version = "0.2.0"
+version = "0.3.0"
 description = "Calibration harness for prompt-injection detectors: runs a detector against attacks buried in realistic tool outputs plus your own benign traffic, and reports the threshold that meets your false-positive budget."
 readme = "README.md"
 requires-python = ">=3.11"
