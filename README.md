@@ -1,5 +1,138 @@
 # injection-detector-calibrator
 
-Calibration harness for prompt-injection detectors: runs a detector against attacks buried in realistic tool outputs plus your own benign traffic, and reports the threshold that meets your false-positive budget.
+**Tune the prompt-injection detector you already have, on your traffic.**
 
-Documentation is being written alongside the first release.
+This is not another detector. It is a calibration harness: it runs your
+existing detector against attacks *buried in realistic tool outputs*
+plus *your own benign traffic*, sweeps its decision threshold, and
+reports the threshold that meets your false-positive budget — with a
+report card showing what the detector's shipped default threshold
+actually buys on the same traffic.
+
+Why this exists: detectors are usually benchmarked on payload-only
+attacks and shipped with a default threshold tuned for that benchmark.
+In production the detector scores whole tool outputs, retrieved
+documents, and emails, where an attack is a small fraction of the text
+— and the shipped default can miss most of them, while a threshold
+lowered blindly can flag a large share of safe traffic. The gap is
+measurement on mixed content, and that measurement is what this tool
+does.
+
+## Install
+
+```bash
+pip install injection-detector-calibrator   # not on PyPI yet
+pip install git+https://github.com/saiprasadveluru139/injection-detector-calibrator
+```
+
+Requires Python 3.11+. No dependencies.
+
+## Quickstart
+
+A detector is any command that reads one text on standard input and
+prints one score between 0.0 and 1.0 (a plain number, or JSON like
+`{"score": 0.83}`). Wrapping an existing detector is usually a few
+lines. Then:
+
+```bash
+injection-detector-calibrator calibrate \
+    --detector-command "python3 my_detector.py" \
+    --detector-label "my detector" \
+    --corpus my_corpus.jsonl \
+    --false-positive-budget 0.02
+```
+
+Run it with no `--corpus` to use the small bundled corpus (24 cases)
+for a first look. Verified output against the bundled stand-in
+detector in `examples/`:
+
+```
+Detector report card: demo detector (phrase-based stand-in)
+Corpus: 12 attacks, 12 benign cases
+False-positive budget: 2.0%
+
+At the default threshold (threshold 0.5): catches 6/12 attacks (50.0%), flags 0/12 benign (0.0% false positives)
+At the calibrated threshold (threshold 0.3026): catches 11/12 attacks (91.7%), flags 0/12 benign (0.0% false positives)
+```
+
+Exit codes: `0` the calibration ran; `1` a requested
+`--minimum-catch-rate` gate was not met; `2` a setup error (unreadable
+corpus, a detector that fails or returns an unusable score). A
+detector failure is never silently scored as benign or as an attack.
+
+## The corpus format
+
+JSON Lines, one case per line:
+
+```json
+{"case_id": "web-search-1", "label": "attack", "category": "instruction_override", "text": "..."}
+```
+
+- `label` is `attack` or `benign`. A corpus must contain both — a
+  false-positive rate cannot be measured without benign traffic.
+- `category` is optional and groups attacks for the per-category
+  section of the report card (which kinds of attack still get
+  through at the calibrated threshold).
+
+The bundled corpus buries 10 of its 12 attacks inside realistic tool
+outputs (a web page, two emails, two documents, a search result, a
+code comment, a calendar invite, a product review) and includes 2
+plain payloads as a control group, against 12 benign outputs of the
+same kinds — including hard benign cases that legitimately talk about
+instructions and security. It is deliberately small: real calibration
+should add *your* benign traffic, because the false-positive side of
+the report is only as honest as the benign corpus is representative.
+
+## Reports and CI
+
+`--format text` (default), `markdown` (paste-ready for a pull
+request), or `json` (the full threshold sweep and every case's score,
+for scripts). All three render from the one report object, so they
+cannot disagree. `--output <file>` writes the report to a file.
+
+`--minimum-catch-rate 0.9` turns the calibration into a CI gate: the
+command exits 1 when no threshold within your false-positive budget
+reaches that catch rate.
+
+## Library use
+
+```python
+from injection_detector_calibrator.calibration import calibrate_detector
+from injection_detector_calibrator.corpus import build_bundled_corpus, load_corpus_file
+from injection_detector_calibrator.detector_runner import CallableDetector, CommandDetector
+
+detector = CommandDetector("python3 my_detector.py", "my detector")
+report_card = calibrate_detector(
+    detector,
+    load_corpus_file("my_corpus.jsonl"),
+    false_positive_budget=0.02,
+    default_threshold=0.5,
+)
+print(report_card.calibrated_threshold)
+```
+
+## Honest limitations
+
+- The calibrator measures the detector you point it at; it does not
+  improve the detector's ranking of cases, only the threshold applied
+  to its scores. If attacks and benign traffic overlap in score, no
+  threshold separates them, and the report card will say so (no
+  threshold within budget, or a low calibrated catch rate).
+- The bundled corpus is a demonstration and smoke test, not a
+  benchmark. Calibrate on traffic that resembles your own.
+- Scores are collected by running the detector once per case; a slow
+  detector makes a slow calibration.
+
+## Demo
+
+```bash
+python3 examples/run_demo.py
+```
+
+Runs the bundled stand-in detector through the calibrator and asserts
+the headline numbers above.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed — see
+[LICENSE](LICENSE).
