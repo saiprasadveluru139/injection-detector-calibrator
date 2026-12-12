@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses semantic versioning.
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- Held-out validation split: `--validation-fraction <fraction>`
+  (library: `validation_fraction` / `validation_seed` on
+  `calibrate_detector`, plus the standalone `split_corpus_cases`)
+  holds out a deterministic, per-label share of the corpus before
+  the threshold sweep. The threshold is chosen on the calibration
+  part only; the report card then shows how both the default and
+  the calibrated threshold perform on the held-out cases the sweep
+  never saw, in all three report forms (the JSON form carries the
+  validation case scores). The split is seeded and reproducible,
+  stratified so both parts keep attack and benign cases, and
+  clamped so calibration never loses a label entirely; a split
+  that cannot keep both labels on both sides is a setup error.
+- An honest first result on the bundled corpus: with a 25%
+  hold-out the stand-in detector calibrates to 9/9 attacks caught
+  on the calibration part, but the calibrated threshold catches
+  only 1/3 held-out attacks — the same as its default. On a corpus
+  this small the split is a smoke test, not evidence; the feature
+  exists so a corpus of real traffic can show whether a calibrated
+  threshold generalises or was overfitted to the tuning cases.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

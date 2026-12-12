@@ -83,6 +83,28 @@ instructions and security. It is deliberately small: real calibration
 should add *your* benign traffic, because the false-positive side of
 the report is only as honest as the benign corpus is representative.
 
+## Held-out validation
+
+A threshold tuned on a corpus can overfit that corpus. Add
+`--validation-fraction 0.25` and the corpus is split first —
+deterministically, per label, from `--validation-seed` — the
+threshold is chosen on the calibration part only, and the report
+card adds a held-out section showing how the default and calibrated
+thresholds perform on the cases the sweep never saw:
+
+```
+Held-out validation (3 attacks, 3 benign cases the sweep never saw):
+  At the default threshold (threshold 0.5): catches 1/3 attacks (33.3%), flags 0/3 benign (0.0% false positives)
+  At the calibrated threshold (threshold 0.3311): catches 1/3 attacks (33.3%), flags 0/3 benign (0.0% false positives)
+```
+
+That is the bundled corpus's real result, and it is deliberately
+not flattering: on the calibration part the same run catches 9/9,
+so the gap is the overfitting signal the split exists to expose.
+On a corpus this small the split is a smoke test; on your own
+traffic it is the difference between a threshold that generalises
+and one that only fits the tuning set.
+
 ## Reports and CI
 
 `--format text` (default), `markdown` (paste-ready for a pull
@@ -107,8 +129,10 @@ report_card = calibrate_detector(
     load_corpus_file("my_corpus.jsonl"),
     false_positive_budget=0.02,
     default_threshold=0.5,
+    validation_fraction=0.25,  # optional held-out split
 )
 print(report_card.calibrated_threshold)
+print(report_card.validation_performance.calibrated_performance.catch_rate)
 ```
 
 ## Honest limitations
