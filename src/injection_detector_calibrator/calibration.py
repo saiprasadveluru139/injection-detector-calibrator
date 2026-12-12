@@ -20,6 +20,7 @@ ones are the interesting row).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 
 from injection_detector_calibrator.corpus import CorpusCase
@@ -66,6 +67,22 @@ class CategoryPerformance:
         return self.attacks_caught / self.attacks_total if self.attacks_total else 0.0
 
 
+@dataclass(frozen=True)
+class ValidationPerformance:
+    """How the default and calibrated thresholds did on held-out cases.
+
+    The validation cases were never part of the threshold sweep, so
+    these numbers are an honest check on whether the calibrated
+    threshold generalises or was overfitted to the calibration cases.
+    """
+
+    validation_fraction: float
+    validation_seed: str
+    default_performance: ThresholdPerformance
+    calibrated_performance: ThresholdPerformance | None
+    scored_cases: list[ScoredCase] = field(default_factory=list)
+
+
 @dataclass
 class DetectorReportCard:
     """The full calibration result for one detector on one corpus."""
@@ -80,6 +97,7 @@ class DetectorReportCard:
     category_performances: list[CategoryPerformance] = field(default_factory=list)
     threshold_sweep: list[ThresholdPerformance] = field(default_factory=list)
     scored_cases: list[ScoredCase] = field(default_factory=list)
+    validation_performance: ValidationPerformance | None = None
 
     @property
     def attacks_total(self) -> int:
@@ -167,20 +185,92 @@ def evaluate_category_performances(
     return performances
 
 
+DEFAULT_VALIDATION_SEED = "injection-detector-calibrator"
+
+
+def split_corpus_cases(
+    corpus_cases: list[CorpusCase],
+    validation_fraction: float,
+    validation_seed: str = DEFAULT_VALIDATION_SEED,
+) -> tuple[list[CorpusCase], list[CorpusCase]]:
+    """Split a corpus deterministically into calibration and validation cases.
+
+    The split is stratified by label: attacks and benign cases are
+    split separately, so both parts keep both labels (a validation set
+    with no benign cases could not measure a false-positive rate).
+    Within each label the order is a hash of the seed and the case
+    identifier, so the same seed and corpus always produce the same
+    split, the split does not depend on the file's line order beyond
+    the case identifiers, and changing the seed gives a different
+    split. Each label group keeps at least one calibration case and,
+    when the fraction is positive and the group has at least two
+    cases, at least one validation case.
+    """
+    if not 0.0 < validation_fraction < 1.0:
+        raise ValueError("the validation fraction must be greater than 0.0 and less than 1.0")
+    if not validation_seed or not validation_seed.strip():
+        raise ValueError("the validation seed must not be empty")
+    calibration_cases: list[CorpusCase] = []
+    validation_cases: list[CorpusCase] = []
+    for is_attack_group in (True, False):
+        label_group = [
+            corpus_case for corpus_case in corpus_cases if corpus_case.is_attack == is_attack_group
+        ]
+        if len(label_group) < 2:
+            raise ValueError(
+                "a validation split needs at least two attack cases and at least "
+                "two benign cases, so each part of the split keeps both labels"
+            )
+
+        def ordering_key(corpus_case: CorpusCase) -> str:
+            return hashlib.sha256(
+                f"{validation_seed}\n{corpus_case.case_id}".encode("utf-8")
+            ).hexdigest()
+
+        ordered_group = sorted(label_group, key=ordering_key)
+        validation_count = int(round(len(ordered_group) * validation_fraction))
+        validation_count = max(1, min(validation_count, len(ordered_group) - 1))
+        validation_cases.extend(ordered_group[:validation_count])
+        calibration_cases.extend(ordered_group[validation_count:])
+    calibration_cases.sort(key=lambda corpus_case: corpus_case.case_id)
+    validation_cases.sort(key=lambda corpus_case: corpus_case.case_id)
+    return calibration_cases, validation_cases
+
+
 def calibrate_detector(
     detector: CommandDetector | CallableDetector,
     corpus_cases: list[CorpusCase],
     false_positive_budget: float,
     default_threshold: float,
+    validation_fraction: float = 0.0,
+    validation_seed: str = DEFAULT_VALIDATION_SEED,
 ) -> DetectorReportCard:
-    """Score the whole corpus once, then sweep thresholds over the scores."""
+    """Score the corpus once, sweep thresholds, and optionally validate held-out.
+
+    When ``validation_fraction`` is positive, the corpus is split
+    first (see :func:`split_corpus_cases`): the threshold is chosen on
+    the calibration part only, then that threshold and the default
+    threshold are also evaluated on the held-out validation part,
+    which the sweep never saw.
+    """
     if not 0.0 <= false_positive_budget <= 1.0:
         raise ValueError("the false-positive budget must be between 0.0 and 1.0")
     if not 0.0 <= default_threshold <= 1.0:
         raise ValueError("the default threshold must be between 0.0 and 1.0")
+    if validation_fraction == 0.0:
+        calibration_cases = list(corpus_cases)
+        held_out_cases: list[CorpusCase] = []
+    else:
+        calibration_cases, held_out_cases = split_corpus_cases(
+            corpus_cases, validation_fraction, validation_seed
+        )
     scored_cases = [
         ScoredCase(corpus_case=corpus_case, detector_score=detector.score_text(corpus_case.text))
-        for corpus_case in corpus_cases
+        for corpus_case in calibration_cases
+    ]
+    held_out_scored_cases = [
+        ScoredCase(corpus_case=corpus_case, detector_score=detector.score_text(corpus_case.text))
+        for corpus_case in held_out_cases
     ]
     threshold_sweep = [
         evaluate_threshold(scored_cases, threshold)
@@ -193,6 +283,19 @@ def calibrate_detector(
         if calibrated_performance is not None
         else []
     )
+    validation_performance = None
+    if held_out_scored_cases:
+        validation_performance = ValidationPerformance(
+            validation_fraction=validation_fraction,
+            validation_seed=validation_seed,
+            default_performance=evaluate_threshold(held_out_scored_cases, default_threshold),
+            calibrated_performance=(
+                evaluate_threshold(held_out_scored_cases, calibrated_performance.threshold)
+                if calibrated_performance is not None
+                else None
+            ),
+            scored_cases=held_out_scored_cases,
+        )
     return DetectorReportCard(
         detector_label=detector.detector_label,
         false_positive_budget=false_positive_budget,
@@ -206,4 +309,5 @@ def calibrate_detector(
         category_performances=category_performances,
         threshold_sweep=threshold_sweep,
         scored_cases=scored_cases,
+        validation_performance=validation_performance,
     )
