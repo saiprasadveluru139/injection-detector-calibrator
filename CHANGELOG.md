@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses semantic versioning.
 
+## [1.0.0] - 2026-12-12
+
+Stability declaration — no behaviour change from 0.3.0. The stable 1.x
+surface, changed only in a major release, is: the corpus JSON Lines
+format and its validation rules, the bundled corpus, the detector
+command/callable contract (a text on standard input, a 0.0–1.0 score as
+a plain number or `{"score": ...}`), the calibration engine's threshold
+selection within a false-positive budget, the held-out validation split
+(`validation_fraction` / `validation_seed` and
+`--validation-fraction` / `--validation-seed`), the report card in its
+text, Markdown, and JSON forms, the `calibrate` command with its 0/1/2
+exit codes, the Python library API, and the detector wrapper examples'
+score conversions. Development Status moves to Beta.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

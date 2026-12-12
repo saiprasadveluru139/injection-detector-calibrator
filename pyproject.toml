@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "injection-detector-calibrator"
-version = "0.3.0"
+version = "1.0.0"
 description = "Calibration harness for prompt-injection detectors: runs a detector against attacks buried in realistic tool outputs plus your own benign traffic, and reports the threshold that meets your false-positive budget."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,7 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "Sai Prasad Veluru" }]
 keywords = ["prompt-injection", "security", "calibration", "evaluation", "llm", "guardrails"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",

@@ -162,6 +162,17 @@ print(report_card.calibrated_threshold)
 print(report_card.validation_performance.calibrated_performance.catch_rate)
 ```
 
+## Stability
+
+Version 1.0.0 is a stability declaration: no behaviour changed from
+0.3.0. The stable 1.x surface — changed only in a major release — is
+the corpus JSON Lines format and its validation rules, the detector
+command/callable contract, the calibration engine's threshold
+selection within a false-positive budget, the held-out validation
+split, the report card in its text, Markdown, and JSON forms, the
+`calibrate` command with its 0/1/2 exit codes, the Python library
+API, and the detector wrapper examples' score conversions.
+
 ## Honest limitations
 
 - The calibrator measures the detector you point it at; it does not
